@@ -1,0 +1,472 @@
+import React, { useState } from 'react';
+import { 
+  AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, ResponsiveContainer, 
+  RadarChart, PolarGrid, PolarAngleAxis, PolarRadiusAxis, Radar, Legend,
+  PieChart, Pie, Cell
+} from 'recharts';
+import { 
+  BookOpen, Users, Dna, Globe, Activity, ExternalLink, 
+  Microscope, AlertTriangle, MapPin, Droplets, 
+  FileText, ShieldAlert, GitBranch, Anchor, Info,
+  CircleDot
+} from 'lucide-react';
+
+// --- MOCK DATA ---
+
+// Timeline Data (Simulating the Oct 2022 - Jan 2023 timeline)
+const outbreakData = [
+  { date: 'Oct 1', suspected: 2, confirmed: 2, event: 'Index Cases' },
+  { date: 'Oct 15', suspected: 450, confirmed: 40 },
+  { date: 'Nov 1', suspected: 1800, confirmed: 120, event: 'Rapid Expansion' },
+  { date: 'Nov 15', suspected: 3500, confirmed: 280 },
+  { date: 'Dec 1', suspected: 5000, confirmed: 400, event: 'Peak' },
+  { date: 'Dec 15', suspected: 6500, confirmed: 550 },
+  { date: 'Jan 1', suspected: 7800, confirmed: 650 },
+  { date: 'Jan 15', suspected: 8007, confirmed: 671, event: 'End of Outbreak' },
+];
+
+// Plasmid Representation Data
+const plasmidData = [
+  { name: 'bla_PER-7 (Ceph Resistance)', value: 25 },
+  { name: 'sul1 (Sulfonamide Resistance)', value: 20 },
+  { name: 'mph(A) (Macrolide Resistance)', value: 20 },
+  { name: 'Backbone (IncC)', value: 35 },
+];
+const PLASMID_COLORS = ['#f43f5e', '#f59e0b', '#8b5cf6', '#cbd5e1'];
+
+// --- CUSTOM MAP COMPONENT ---
+// Updated to reflect XDR restriction to South and Beqaa
+const LebanonMap = () => {
+  const [hoveredRegion, setHoveredRegion] = useState(null);
+
+  const regions = [
+    { id: 'north', name: 'North (Tripoli/Akkar)', d: "M55,10 L80,15 L75,35 L45,30 Z", type: 'dominant', description: 'Dominant Strain (Narrow AMR) Only' },
+    { id: 'beirut', name: 'Mt Leb & Beirut', d: "M35,35 L45,30 L40,50 L25,40 Z", type: 'dominant', description: 'Dominant Strain (Narrow AMR) Only' },
+    { id: 'bekaa', name: 'Beqaa Valley', d: "M50,40 L75,35 L70,80 L50,70 Z", type: 'both', description: 'Hotspot: XDR Strain Identified' },
+    { id: 'south', name: 'South (Tyr)', d: "M25,50 L50,70 L40,90 L20,85 Z", type: 'both', description: 'Hotspot: XDR Strain Identified' }
+  ];
+
+  return (
+    <div className="relative w-full h-96 bg-blue-50/50 rounded-xl overflow-hidden border border-slate-200">
+      <div className="absolute top-4 left-4 z-10 pointer-events-none">
+        <h4 className="font-bold text-slate-700 flex items-center"><MapPin className="w-4 h-4 mr-1"/> Geographic Distribution</h4>
+        <p className="text-xs text-slate-500">Updated per genomic findings</p>
+      </div>
+      
+      {/* Legend */}
+      <div className="absolute bottom-4 right-4 z-10 bg-white/90 p-3 rounded-lg shadow-sm text-xs border border-slate-200">
+        <div className="flex items-center mb-1"><span className="w-3 h-3 rounded-full bg-rose-500 mr-2 opacity-80"></span> XDR Strain (AFR13)</div>
+        <div className="flex items-center"><span className="w-3 h-3 rounded-full bg-teal-500 mr-2 opacity-60"></span> Dominant Strain (AFR15)</div>
+      </div>
+
+      <svg viewBox="0 0 100 100" className="w-full h-full drop-shadow-xl" preserveAspectRatio="xMidYMid meet">
+        <path d="M0,0 L100,0 L100,100 L0,100 Z" fill="transparent" />
+        
+        {regions.map((region) => (
+          <g 
+            key={region.id}
+            onMouseEnter={() => setHoveredRegion(region)}
+            onMouseLeave={() => setHoveredRegion(null)}
+            className="cursor-pointer transition-all duration-300 hover:opacity-90"
+          >
+            <path 
+              d={region.d} 
+              fill={region.type === 'both' ? '#f43f5e' : '#14b8a6'} 
+              fillOpacity={region.type === 'both' ? 0.8 : 0.5}
+              stroke="white" 
+              strokeWidth="0.8"
+            />
+            <text 
+              x={region.id === 'north' ? 60 : region.id === 'bekaa' ? 60 : 35} 
+              y={region.id === 'north' ? 25 : region.id === 'bekaa' ? 55 : 65} 
+              fontSize="3.5" 
+              fill="white" 
+              fontWeight="bold"
+              pointerEvents="none"
+              textAnchor="middle"
+            >
+              {region.name}
+            </text>
+          </g>
+        ))}
+      </svg>
+
+      {/* Tooltip */}
+      {hoveredRegion && (
+        <div className="absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 bg-slate-900 text-white px-4 py-2 rounded-lg shadow-xl pointer-events-none text-center z-20 w-48">
+          <p className="font-bold text-sm">{hoveredRegion.name}</p>
+          <p className="text-xs text-slate-300 border-t border-slate-700 mt-1 pt-1">{hoveredRegion.description}</p>
+        </div>
+      )}
+    </div>
+  );
+};
+
+const App = () => {
+  const [activeTab, setActiveTab] = useState('context');
+
+  return (
+    <div className="min-h-screen bg-slate-50 text-slate-800 font-sans selection:bg-teal-100">
+      
+      {/* --- HERO SECTION --- */}
+      <header className="bg-slate-900 text-white pb-12 pt-24 px-6 relative overflow-hidden">
+        <div className="absolute top-0 right-0 w-96 h-96 bg-teal-600/20 rounded-full blur-3xl -mr-20 -mt-20"></div>
+        <div className="absolute bottom-0 left-0 w-72 h-72 bg-indigo-600/20 rounded-full blur-3xl -ml-20 -mb-20"></div>
+
+        <div className="max-w-7xl mx-auto relative z-10">
+          <div className="flex flex-col lg:flex-row gap-12 items-start">
+            <div className="lg:w-3/4">
+              <div className="inline-flex items-center space-x-2 bg-slate-800 text-teal-300 px-4 py-1.5 rounded-full text-xs font-bold uppercase tracking-wider mb-6 border border-slate-700 shadow-lg">
+                <span className="w-2 h-2 rounded-full bg-teal-400 animate-pulse"></span>
+                <span>Nature Communications (2024)</span>
+              </div>
+              <h1 className="text-3xl md:text-5xl font-extrabold leading-tight mb-4 bg-clip-text text-transparent bg-gradient-to-r from-white via-slate-200 to-teal-200">
+                An unusual two-strain cholera outbreak in Lebanon, 2022–2023: a genomic epidemiology study
+              </h1>
+              <p className="text-lg text-slate-400 mb-6 font-medium">
+                A. Abou Fayad et al., AUB & WHO Collaborating Center, Lebanon + Partners
+              </p>
+              
+              <div className="flex flex-wrap gap-4">
+                <a 
+                  href="https://www.nature.com/articles/s41467-024-51428-0" 
+                  target="_blank" 
+                  rel="noreferrer"
+                  className="flex items-center space-x-2 bg-teal-500 hover:bg-teal-400 text-slate-900 px-6 py-3 rounded-lg font-bold transition-all shadow-lg hover:shadow-teal-500/25"
+                >
+                  <span>Read Full Paper</span>
+                  <ExternalLink size={18} />
+                </a>
+              </div>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      {/* --- MAIN CONTENT TABS --- */}
+      <main className="max-w-7xl mx-auto px-6 py-12">
+        
+        {/* Navigation */}
+        <div className="flex overflow-x-auto space-x-2 mb-12 border-b border-slate-200 pb-1 scrollbar-hide">
+          <TabButton id="context" label="1. Context & Methods" icon={<BookOpen size={18} />} active={activeTab} onClick={setActiveTab} />
+          <TabButton id="epidemiology" label="2. Results & Map" icon={<MapPin size={18} />} active={activeTab} onClick={setActiveTab} />
+          <TabButton id="genomics" label="3. Genomic Analysis" icon={<Dna size={18} />} active={activeTab} onClick={setActiveTab} />
+          <TabButton id="implications" label="4. Implications" icon={<ShieldAlert size={18} />} active={activeTab} onClick={setActiveTab} />
+        </div>
+
+        {/* --- TAB 1: CONTEXT & METHODS --- */}
+        {activeTab === 'context' && (
+          <div className="space-y-8 animate-in fade-in duration-500">
+            <div className="grid md:grid-cols-2 gap-8">
+              {/* Context Card */}
+              <div className="bg-white p-8 rounded-3xl shadow-sm border border-slate-100">
+                <h3 className="text-xl font-bold text-slate-900 mb-4 flex items-center"><Globe className="mr-2 text-indigo-500"/> Background</h3>
+                <ul className="space-y-4 text-slate-600 leading-relaxed">
+                  <li className="flex items-start">
+                    <span className="w-1.5 h-1.5 bg-slate-400 rounded-full mt-2 mr-3 flex-shrink-0"></span>
+                    <span>Cholera is a major global issue caused by <i>Vibrio cholerae</i> O1.</span>
+                  </li>
+                  <li className="flex items-start">
+                    <span className="w-1.5 h-1.5 bg-slate-400 rounded-full mt-2 mr-3 flex-shrink-0"></span>
+                    <span>Before 2022, Lebanon had been cholera-free for nearly <strong>30 years</strong>.</span>
+                  </li>
+                  <li className="flex items-start">
+                    <span className="w-1.5 h-1.5 bg-slate-400 rounded-full mt-2 mr-3 flex-shrink-0"></span>
+                    <span><strong>Oct 2022:</strong> First two confirmed cases triggered a nationwide outbreak.</span>
+                  </li>
+                  <li className="flex items-start">
+                    <span className="w-1.5 h-1.5 bg-slate-400 rounded-full mt-2 mr-3 flex-shrink-0"></span>
+                    <span><strong>Jan 2023:</strong> Spread to all governorates with thousands of cases.</span>
+                  </li>
+                </ul>
+              </div>
+
+              {/* Objectives & Methods Card */}
+              <div className="bg-white p-8 rounded-3xl shadow-sm border border-slate-100">
+                <h3 className="text-xl font-bold text-slate-900 mb-4 flex items-center"><Microscope className="mr-2 text-teal-500"/> Objectives & Methods</h3>
+                <div className="space-y-6">
+                  <div>
+                    <h4 className="font-bold text-sm text-slate-900 uppercase tracking-wide mb-2">Aim</h4>
+                    <p className="text-slate-600 text-sm">To determine if the outbreak stemmed from a single strain acquiring resistance or multiple introductions.</p>
+                  </div>
+                  <div>
+                    <h4 className="font-bold text-sm text-slate-900 uppercase tracking-wide mb-2">Methodology</h4>
+                    <ul className="text-sm text-slate-600 space-y-2">
+                      <li className="flex items-center bg-slate-50 p-2 rounded border border-slate-100">
+                        <Droplets size={16} className="mr-2 text-sky-500"/> 
+                        Collected <strong>34 isolates</strong> (Clinical + Environmental).
+                      </li>
+                      <li className="flex items-center bg-slate-50 p-2 rounded border border-slate-100">
+                        <Activity size={16} className="mr-2 text-rose-500"/> 
+                        Conducted phenotypic testing (AMR susceptibility).
+                      </li>
+                      <li className="flex items-center bg-slate-50 p-2 rounded border border-slate-100">
+                        <Dna size={16} className="mr-2 text-indigo-500"/> 
+                        Performed <strong>Whole Genome Sequencing (WGS)</strong>.
+                      </li>
+                    </ul>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* --- TAB 2: EPIDEMIOLOGY (RESULTS) --- */}
+        {activeTab === 'epidemiology' && (
+          <div className="space-y-12 animate-in fade-in duration-500">
+            
+            <div className="grid lg:grid-cols-3 gap-8">
+              {/* Map Column */}
+              <div className="lg:col-span-1">
+                <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-200 h-full flex flex-col">
+                  <div className="mb-4">
+                    <h3 className="text-lg font-bold text-slate-900">Geographic Distribution</h3>
+                    <p className="text-sm text-slate-500 mt-2">
+                      <strong>XDR Strain:</strong> Restricted to South (Tyr) and Beqaa Valley.<br/>
+                      <strong>AMR Strain:</strong> Circulated widely, including North.
+                    </p>
+                  </div>
+                  <div className="flex-grow">
+                    <LebanonMap />
+                  </div>
+                </div>
+              </div>
+
+              {/* Curve & Table Column */}
+              <div className="lg:col-span-2 space-y-8">
+                {/* Epidemic Curve */}
+                <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
+                  <h3 className="text-lg font-bold text-slate-900 mb-4">Epidemic Curve (Oct 2022 - Jan 2023)</h3>
+                  <div className="h-64 w-full">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <AreaChart data={outbreakData}>
+                        <defs>
+                          <linearGradient id="colorSuspected" x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="5%" stopColor="#6366f1" stopOpacity={0.1}/>
+                            <stop offset="95%" stopColor="#6366f1" stopOpacity={0}/>
+                          </linearGradient>
+                        </defs>
+                        <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
+                        <XAxis dataKey="date" axisLine={false} tickLine={false} tick={{fill: '#64748b', fontSize: 11}} />
+                        <YAxis axisLine={false} tickLine={false} tick={{fill: '#64748b', fontSize: 11}} />
+                        <RechartsTooltip />
+                        <Area type="monotone" dataKey="suspected" stroke="#6366f1" fill="url(#colorSuspected)" name="Suspected Cases" />
+                      </AreaChart>
+                    </ResponsiveContainer>
+                  </div>
+                </div>
+
+                {/* AMR Table */}
+                <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+                   <h3 className="text-lg font-bold text-slate-900 mb-4">Table 1: Comparison of Resistance Profiles</h3>
+                   <div className="overflow-x-auto">
+                     <table className="w-full text-sm text-left">
+                       <thead className="bg-slate-50 text-slate-500 uppercase font-bold text-xs">
+                         <tr>
+                           <th className="px-4 py-3 rounded-tl-lg">Profile</th>
+                           <th className="px-4 py-3">Prevalence</th>
+                           <th className="px-4 py-3 rounded-tr-lg">Resistance Features</th>
+                         </tr>
+                       </thead>
+                       <tbody className="divide-y divide-slate-100">
+                         <tr>
+                           <td className="px-4 py-3 font-bold text-teal-600">AMR (Narrow)</td>
+                           <td className="px-4 py-3">~94.7%</td>
+                           <td className="px-4 py-3 text-slate-600">Nitrofurantoin, O/129, Nalidixic acid. (Susceptible to Cephalosporins).</td>
+                         </tr>
+                         <tr className="bg-rose-50/30">
+                           <td className="px-4 py-3 font-bold text-rose-600 flex items-center">
+                             XDR <AlertTriangle size={14} className="ml-1"/>
+                           </td>
+                           <td className="px-4 py-3 font-medium">~5.6%</td>
+                           <td className="px-4 py-3 text-slate-700">
+                             <strong>3rd-gen Cephalosporins</strong>, Macrolides, Sulfonamides, Cotrimoxazole, plus all narrow resistances.
+                           </td>
+                         </tr>
+                       </tbody>
+                     </table>
+                   </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* --- TAB 3: GENOMICS --- */}
+        {activeTab === 'genomics' && (
+          <div className="space-y-12 animate-in fade-in duration-500">
+            {/* Main Result */}
+            <div className="bg-slate-900 text-white p-8 rounded-3xl flex flex-col md:flex-row items-center gap-8">
+               <div className="flex-1">
+                 <div className="inline-block bg-teal-500/20 text-teal-300 text-xs font-bold px-3 py-1 rounded-full mb-4">Key Genomic Finding</div>
+                 <h2 className="text-3xl font-bold mb-4">Simultaneous Introduction</h2>
+                 <p className="text-slate-300 leading-relaxed text-lg">
+                   The outbreak was <strong>not clonal</strong>. Phylogenomics revealed two distinct strains introduced separately, rather than one strain evolving locally.
+                 </p>
+               </div>
+               <div className="flex-1 w-full grid grid-cols-2 gap-4">
+                 <div className="bg-slate-800 p-4 rounded-xl border-l-4 border-teal-500">
+                   <h4 className="text-teal-400 font-bold">Strain A (Dominant)</h4>
+                   <p className="text-sm text-slate-400 mt-1">Sub-lineage <strong>AFR15</strong></p>
+                   <p className="text-xs text-slate-500 mt-2">Clusters with South Asia (India/Pakistan) & East Africa.</p>
+                 </div>
+                 <div className="bg-slate-800 p-4 rounded-xl border-l-4 border-rose-500">
+                   <h4 className="text-rose-400 font-bold">Strain B (XDR)</h4>
+                   <p className="text-sm text-slate-400 mt-1">Sub-lineage <strong>AFR13</strong></p>
+                   <p className="text-xs text-slate-500 mt-2">Clusters with <strong>Yemen</strong> isolates.</p>
+                 </div>
+               </div>
+            </div>
+
+            <div className="grid md:grid-cols-2 gap-8">
+              {/* Phylogenetic Tree Concept */}
+              <div className="bg-white p-8 rounded-3xl shadow-sm border border-slate-200">
+                <h3 className="text-xl font-bold text-slate-900 mb-6 flex items-center"><GitBranch className="mr-2 text-slate-500"/> Global Phylogeny Context</h3>
+                <div className="relative h-64 border-l-2 border-slate-300 ml-4 space-y-8">
+                  {/* Branch 1 */}
+                  <div className="relative pl-8">
+                    <div className="absolute -left-[9px] top-0 w-4 h-4 rounded-full bg-slate-300"></div>
+                    <div className="bg-teal-50 p-4 rounded-lg border border-teal-100">
+                      <span className="text-xs font-bold text-teal-600 uppercase">Clade 1 (Major)</span>
+                      <p className="font-bold text-slate-800">Lebanon AMR Strain</p>
+                      <p className="text-xs text-slate-500">Closely related to South Asian & African (AFR15) lineages.</p>
+                    </div>
+                  </div>
+                  {/* Branch 2 */}
+                  <div className="relative pl-8">
+                    <div className="absolute -left-[9px] top-0 w-4 h-4 rounded-full bg-slate-300"></div>
+                    <div className="bg-rose-50 p-4 rounded-lg border border-rose-100">
+                      <span className="text-xs font-bold text-rose-600 uppercase">Clade 2 (Minor)</span>
+                      <p className="font-bold text-slate-800">Lebanon XDR Strain</p>
+                      <p className="text-xs text-slate-500">Identical to Yemen (AFR13) isolates.</p>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Plasmid Map Visualization */}
+              <div className="bg-white p-8 rounded-3xl shadow-sm border border-slate-200">
+                <h3 className="text-xl font-bold text-slate-900 mb-2 flex items-center"><CircleDot className="mr-2 text-rose-500"/> XDR Plasmid Map (IncC)</h3>
+                <p className="text-sm text-slate-500 mb-6">Key resistance genes found on the multidrug-resistant plasmid in the XDR strain.</p>
+                
+                <div className="h-64 w-full relative">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <PieChart>
+                      <Pie
+                        data={plasmidData}
+                        cx="50%"
+                        cy="50%"
+                        innerRadius={60}
+                        outerRadius={80}
+                        paddingAngle={5}
+                        dataKey="value"
+                        stroke="none"
+                      >
+                        {plasmidData.map((entry, index) => (
+                          <Cell key={`cell-${index}`} fill={PLASMID_COLORS[index % PLASMID_COLORS.length]} />
+                        ))}
+                      </Pie>
+                      <RechartsTooltip />
+                      <Legend verticalAlign="bottom" height={36}/>
+                    </PieChart>
+                  </ResponsiveContainer>
+                  {/* Center Label */}
+                  <div className="absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 text-center pointer-events-none">
+                    <span className="block font-bold text-slate-800">IncC</span>
+                    <span className="text-[10px] text-slate-500">Plasmid</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* --- TAB 4: IMPLICATIONS --- */}
+        {activeTab === 'implications' && (
+          <div className="space-y-8 animate-in fade-in duration-500">
+             
+             {/* Interpretation */}
+             <div className="bg-indigo-50 border border-indigo-100 p-8 rounded-3xl">
+               <h3 className="text-2xl font-bold text-indigo-900 mb-4">Interpretation</h3>
+               <p className="text-indigo-800 leading-relaxed mb-4">
+                 The 2022–2023 cholera outbreak in Lebanon was caused by a simultaneous introduction of two different 7PET V. cholerae strains. This dual-strain scenario is unusual for a non-endemic country like Lebanon.
+               </p>
+               <p className="text-indigo-800 font-medium">
+                 This highlights the critical importance of genomic surveillance to detect new introductions and trace circulation routes.
+               </p>
+             </div>
+
+             {/* Recommendations Grid */}
+             <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-6">
+               <RecommendationCard 
+                 title="Genomic Surveillance"
+                 icon={<Dna className="text-teal-500" size={24}/>}
+                 text="Strengthen laboratory capacity in Lebanon and neighboring regions to sequence isolates regularly."
+               />
+               <RecommendationCard 
+                 title="Monitor AMR"
+                 icon={<ShieldAlert className="text-rose-500" size={24}/>}
+                 text="Track resistance profiles closely, as the emergence of XDR strains limits treatment options."
+               />
+               <RecommendationCard 
+                 title="Regional Response"
+                 icon={<Globe className="text-blue-500" size={24}/>}
+                 text="Coordinate public health responses and share genomic data to track cross-border strain movement."
+               />
+               <RecommendationCard 
+                 title="WASH & Vaccines"
+                 icon={<Droplets className="text-sky-500" size={24}/>}
+                 text="Maintain water/sanitation infrastructure and implement vaccination in vulnerable communities."
+               />
+             </div>
+          </div>
+        )}
+
+      </main>
+
+      {/* --- FOOTER --- */}
+      <footer className="bg-white border-t border-slate-200 py-12 mt-12">
+        <div className="max-w-7xl mx-auto px-6 flex flex-col md:flex-row justify-between items-center gap-6">
+          <div className="text-slate-500 text-sm">
+            <p className="font-bold text-slate-900">Reference</p>
+            <p>Nat Commun 15, 6963 (2024)</p>
+            <p className="mt-2">doi: 10.1038/s41467-024-51428-0</p>
+          </div>
+          <div className="flex gap-4">
+             <button className="text-slate-500 hover:text-teal-600 transition-colors font-medium text-sm">Download Data</button>
+             <button className="text-slate-500 hover:text-teal-600 transition-colors font-medium text-sm">Cite This Page</button>
+          </div>
+        </div>
+      </footer>
+    </div>
+  );
+};
+
+// --- SUBCOMPONENTS ---
+
+const TabButton = ({ id, label, icon, active, onClick }) => (
+  <button 
+    onClick={() => onClick(id)}
+    className={`flex items-center space-x-2 px-6 py-4 rounded-t-xl font-bold text-sm transition-all whitespace-nowrap ${
+      active === id 
+      ? 'bg-slate-50 text-teal-700 border-b-2 border-teal-500' 
+      : 'text-slate-500 hover:text-slate-800 hover:bg-slate-100'
+    }`}
+  >
+    {icon}
+    <span>{label}</span>
+  </button>
+);
+
+const RecommendationCard = ({ title, icon, text }) => (
+  <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-100 hover:shadow-md transition-shadow">
+    <div className="mb-4 bg-slate-50 w-12 h-12 rounded-xl flex items-center justify-center">
+      {icon}
+    </div>
+    <h3 className="font-bold text-slate-900 mb-2">{title}</h3>
+    <p className="text-sm text-slate-600 leading-snug">{text}</p>
+  </div>
+);
+
+export default App;
